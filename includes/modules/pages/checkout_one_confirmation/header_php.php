@@ -93,7 +93,8 @@ if (isset($_SESSION['shipping']['id']) && $_SESSION['shipping']['id'] === 'free_
 // the data-gathering phase of OPC's checkout.
 //
 if (isset($_POST['payment'])) {
-    if (!is_string($_POST['payment']) || $_POST['payment'] === 'freecharger' || $_SESSION['opc']->isPaymentMethodDisallowedForGuest($_POST['payment']) === true) {
+    $is_free_order = empty($_SESSION['cart']->show_total()) && empty(zen_str_to_numeric($_SESSION['shipping']['cost']));
+    if (!is_string($_POST['payment']) || (!$is_free_order && $_POST['payment'] === 'freecharger') ||$_SESSION['opc']->isPaymentMethodDisallowedForGuest($_POST['payment']) === true) {
         zen_redirect(zen_href_link(FILENAME_CHECKOUT_ONE, '', 'SSL'));
     }
     $_SESSION['payment'] = $_POST['payment'];
