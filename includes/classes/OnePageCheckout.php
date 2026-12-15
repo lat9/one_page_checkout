@@ -1539,12 +1539,12 @@ class OnePageCheckout extends base
         // zen_db_prepare_input and zen_sanitize_string!
         //
         $messages = $this->validateUpdatedAddress($address_info, $which, false);
-        if ($address_info['validated'] === true) {
+        if (($address_info['validated'] ?? false) === true) {
             $add_address = ($this->customerAccountNeedsPrimaryAddress() === true || ($this->showAddAddressField() === true && ($_POST['add_address'] ?? '') === 'true'));
             $this->saveCustomerAddress($address_info, $which, $add_address);
         }
 
-        return !$address_info['validated'];
+        return !($address_info['validated'] ?? false);
     }
 
     public function validateAndSaveAjaxCustomerInfo(): array
@@ -1558,7 +1558,7 @@ class OnePageCheckout extends base
         } elseif (!zen_validate_email($email_address) || $this->isEmailAuthorized($email_address) === false) {
             $messages['email_address'] = ENTRY_EMAIL_ADDRESS_CHECK_ERROR;
         } elseif (zen_config('CHECKOUT_ONE_GUEST_EMAIL_CONFIRMATION') === 'true') {
-            $email_confirm = zen_db_prepare_input(zen_sanitize_string($_POST['email_address_conf']));
+            $email_confirm = zen_db_prepare_input(zen_sanitize_string($_POST['email_address_conf'] ?? ''));
             if ($email_confirm !== $email_address) {
                 $messages['email_address_conf'] = ERROR_EMAIL_MUST_MATCH_CONFIRMATION;
             }
@@ -1579,7 +1579,8 @@ class OnePageCheckout extends base
         $dob = '';
         $dob_display = '';
         if (zen_config('ACCOUNT_DOB') === 'true') {
-            $dob = zen_db_prepare_input($_POST['dob'] ?? '');
+            $dob_posted = $_POST['dob'] ?? '';
+            $dob = zen_db_prepare_input(is_string($dob_posted) ? $dob_posted : '');
             $dob_display = $dob;
             if (zen_config('ENTRY_DOB_MIN_LENGTH') > 0 || !empty($_POST['dob'])) {
                 // Support ISO-8601 style date
@@ -1651,6 +1652,13 @@ class OnePageCheckout extends base
         $message_prefix = ($prepend_which === true) ? (($which === 'bill') ? ERROR_IN_BILLING : ERROR_IN_SHIPPING) : '';
 
         $this->debugMessage("Start validateUpdatedAddress, which = $which:" . json_encode($address_values, JSON_PRETTY_PRINT));
+
+        foreach (['company', 'gender', 'firstname', 'lastname', 'street_address', 'suburb', 'city', 'state', 'postcode', 'zone_country_id'] as $address_field) {
+            $field_value = $address_values[$address_field] ?? '';
+            $address_values[$address_field] = is_scalar($field_value) ? (string)$field_value : '';
+        }
+        $zone_id_value = $address_values['zone_id'] ?? 0;
+        $address_values['zone_id'] = is_scalar($zone_id_value) ? (int)$zone_id_value : 0;
 
         if ($which === 'bill') {
             $this->billtoTempAddrOk = false;

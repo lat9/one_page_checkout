@@ -119,7 +119,7 @@ if (!empty($_SESSION['shipping_billing'])) {
     $_SESSION['sendto'] = $_SESSION['billto'];
 }
 
-$_SESSION['comments'] = (!empty($_POST['comments'])) ? htmlspecialchars($_POST['comments'], ENT_NOQUOTES, CHARSET, true) : '';
+$_SESSION['comments'] = (isset($_POST['comments']) && is_string($_POST['comments'])) ? htmlspecialchars($_POST['comments'], ENT_NOQUOTES, CHARSET, true) : '';
 $comments = $_SESSION['comments'];
 
 // -----
@@ -129,6 +129,11 @@ $comments = $_SESSION['comments'];
 require DIR_WS_CLASSES . 'order.php';
 $order = new order();
 $checkout_one->debug_message('Initial order information:' . json_encode($order, JSON_PRETTY_PRINT));
+
+if (!isset($_SESSION['shipping'])) {
+    $checkout_one->debug_message('NOTIFY_CHECKOUT_ONE_CONFIRMATION_NO_SHIPPING');
+    zen_redirect(zen_href_link(FILENAME_CHECKOUT_ONE, '', 'SSL'));
+}
 
 // -----
 // Load the selected shipping module.
@@ -168,15 +173,17 @@ if ($credit_covers === true) {
     $_SESSION['payment'] = '';
     $payment_title = PAYMENT_METHOD_GV;
 } else {
-    if (!empty($_SESSION['payment'])) {
-        $payment_modules = new payment($_SESSION['payment']);
+    $payment_module_name = (isset($_SESSION['payment']) && is_string($_SESSION['payment'])) ? $_SESSION['payment'] : '';
+    if ($payment_module_name !== '') {
+        $payment_modules = new payment($payment_module_name);
         $payment_modules->update_status();
         if (is_array($payment_modules->modules)) {
             $payment_modules->pre_confirmation_check();
         }
     }
-    if (!empty($_SESSION['payment']) && is_object(${$_SESSION['payment']})) {
-        $payment_title = ${$_SESSION['payment']}->title;
+    $payment_module_object = ($payment_module_name !== '') ? ($GLOBALS[$payment_module_name] ?? null) : null;
+    if (is_object($payment_module_object) && isset($payment_module_object->title)) {
+        $payment_title = $payment_module_object->title;
     } else {
         $messageStack->add_session('checkout_payment', ERROR_NO_PAYMENT_MODULE_SELECTED, 'error');
     }
@@ -304,18 +311,20 @@ $editShippingButtonLink = zen_href_link(FILENAME_CHECKOUT_SHIPPING_ADDRESS, '', 
 $flagDisablePaymentAddressChange = false;
 $payment_process_button = '';
 $confirmation = false;
-if (!empty($_SESSION['payment']) && is_object(${$_SESSION['payment']})) {
-    if (!empty(${$_SESSION['payment']}->form_action_url)) {
-        $form_action_url = ${$_SESSION['payment']}->form_action_url;
+$payment_module_name = (isset($_SESSION['payment']) && is_string($_SESSION['payment'])) ? $_SESSION['payment'] : '';
+$payment_module_object = ($payment_module_name !== '') ? ($GLOBALS[$payment_module_name] ?? null) : null;
+if (is_object($payment_module_object)) {
+    if (!empty($payment_module_object->form_action_url)) {
+        $form_action_url = $payment_module_object->form_action_url;
     }
-    if (method_exists(${$_SESSION['payment']}, 'alterShippingEditButton')) {
-        $theLink = ${$_SESSION['payment']}->alterShippingEditButton();
+    if (method_exists($payment_module_object, 'alterShippingEditButton')) {
+        $theLink = $payment_module_object->alterShippingEditButton();
         if ($theLink) {
             $editShippingButtonLink = $theLink;
         }
     }
-    if (isset(${$_SESSION['payment']}->flagDisablePaymentAddressChange)) {
-        $flagDisablePaymentAddressChange = ${$_SESSION['payment']}->flagDisablePaymentAddressChange;
+    if (isset($payment_module_object->flagDisablePaymentAddressChange)) {
+        $flagDisablePaymentAddressChange = $payment_module_object->flagDisablePaymentAddressChange;
     }
     $payment_process_button = $payment_modules->process_button();
     $confirmation = $payment_modules->confirmation();
