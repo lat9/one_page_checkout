@@ -135,8 +135,12 @@ if ($shipping_module_available && $display_payment_block) {
     // ** BEGIN PAYPAL EXPRESS CHECKOUT **
     } else {
 ?>
-    <p><?= ${$_SESSION['payment']}->title ?></p>
-    <input type="hidden" name="payment" value="<?= $_SESSION['payment'] ?>">
+<?php
+    $opc_payment_name = (isset($_SESSION['payment']) && is_string($_SESSION['payment'])) ? $_SESSION['payment'] : '';
+    $opc_payment_object = ($opc_payment_name !== '') ? ($GLOBALS[$opc_payment_name] ?? null) : null;
+?>
+    <p><?= (is_object($opc_payment_object) && isset($opc_payment_object->title)) ? $opc_payment_object->title : '' ?></p>
+    <input type="hidden" name="payment" value="<?= zen_output_string($opc_payment_name) ?>">
 <?php
     }
     // ** END PAYPAL EXPRESS CHECKOUT **

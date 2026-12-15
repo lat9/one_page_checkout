@@ -396,7 +396,7 @@ if ($display_payment_block === false || $shipping_module_available === false) {
     //
     if ($payment_modules->in_special_checkout()) {
         unset($payment_modules);
-        $payment_modules = new payment($_SESSION['payment']);
+        $payment_modules = new payment(is_string($_SESSION['payment'] ?? null) ? $_SESSION['payment'] : '');
     }
     $enabled_payment_modules = $_SESSION['opc']->validateGuestPaymentMethods($payment_modules->selection());
     $flagOnSubmit = count($enabled_payment_modules);
@@ -415,8 +415,10 @@ if (!empty(zen_config('CHECKOUT_ONE_CONFIRMATION_REQUIRED'))) {
     $required_list = '"' . implode('", "', $confirmation_required) . '"';
 }
 
-if (isset($_GET['payment_error']) && is_object(${$_GET['payment_error']}) && ($error = ${$_GET['payment_error']}->get_error())) {
-    $messageStack->add('checkout_payment', $error['error'], 'error');
+$payment_error_module = (isset($_GET['payment_error']) && is_string($_GET['payment_error'])) ? $_GET['payment_error'] : '';
+$payment_error_object = ($payment_error_module !== '') ? ($GLOBALS[$payment_error_module] ?? null) : null;
+if (is_object($payment_error_object) && method_exists($payment_error_object, 'get_error') && ($error = $payment_error_object->get_error())) {
+    $messageStack->add('checkout_payment', is_array($error) ? ($error['error'] ?? '') : (is_scalar($error) ? (string)$error : ''), 'error');
 }
 
 $extra_message = 'Selected shipping: ' . ((isset($_SESSION['shipping'])) ? json_encode($_SESSION['shipping']) : ' (not set)');
@@ -427,33 +429,38 @@ $checkout_one->debug_message("CHECKOUT_ONE_AFTER_PAYMENT_MODULES_SELECTION\n" . 
 //
 $flagDisablePaymentAddressChange = false;
 $editShippingButtonLink = true;
-if (isset($_SESSION['payment'])) {
+if (isset($_SESSION['payment']) && is_string($_SESSION['payment'])) {
+    $selected_payment_object = $GLOBALS[$_SESSION['payment']] ?? null;
     // -----
     // If the payment method previously recorded for the checkout is no longer enabled, reset the session
     // value so that the customer can re-select.
     //
-    if (empty(${$_SESSION['payment']})) {
+    if (!is_object($selected_payment_object)) {
         unset($_SESSION['payment']);
     } else {
         // -----
         // Fix-up required for PayPal Express Checkout shortcut-button since the payment method is pre-set on entry to the checkout process.
         //
-        if (is_object(${$_SESSION['payment']}) && $order->info['payment_method'] == '') {
-            $order->info['payment_method'] = ${$_SESSION['payment']}->title;
-            $order->info['payment_module_code'] = ${$_SESSION['payment']}->code;
+        if ($order->info['payment_method'] == '') {
+            if (isset($selected_payment_object->title)) {
+                $order->info['payment_method'] = $selected_payment_object->title;
+            }
+            if (isset($selected_payment_object->code)) {
+                $order->info['payment_module_code'] = $selected_payment_object->code;
+            }
         }
 
         // if shipping-edit button should be overridden, do so
-        if (isset($_SESSION['payment']) && method_exists(${$_SESSION['payment']}, 'alterShippingEditButton')) {
-            $theLink = ${$_SESSION['payment']}->alterShippingEditButton();
+        if (method_exists($selected_payment_object, 'alterShippingEditButton')) {
+            $theLink = $selected_payment_object->alterShippingEditButton();
             if (!empty($theLink)) {
                 $editShippingButtonLink = $theLink;
             }
         }
-        
+
         // deal with billing address edit button
-        if (isset(${$_SESSION['payment']}->flagDisablePaymentAddressChange)) {
-            $flagDisablePaymentAddressChange = ${$_SESSION['payment']}->flagDisablePaymentAddressChange;
+        if (isset($selected_payment_object->flagDisablePaymentAddressChange)) {
+            $flagDisablePaymentAddressChange = $selected_payment_object->flagDisablePaymentAddressChange;
         }
     }
 }
